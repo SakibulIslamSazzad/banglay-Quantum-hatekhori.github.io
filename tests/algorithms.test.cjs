@@ -1,0 +1,13 @@
+const assert=require('node:assert/strict'),A=require('../algorithms-core.js');
+const close=(a,b,e=1e-9)=>assert.ok(Math.abs(a-b)<e,`${a} != ${b}`);
+let seed=125;const rng=()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/2**32);
+for(const N of [4,8,16,32])for(let M=1;M<N;M++){const marked=Array.from({length:M},(_,i)=>i),theta=Math.asin(Math.sqrt(M/N));for(let k=0;k<10;k++){let a=A.grover(N,marked,2*k);close(a.reduce((s,x)=>s+x*x,0),1);close(marked.reduce((s,i)=>s+a[i]**2,0),Math.sin((2*k+1)*theta)**2);let oracle=A.grover(N,marked,2*k+1);a.forEach((x,i)=>close(x*x,oracle[i]**2));}}
+close(A.grover(4,[2],2)[2]**2,1);
+function brute(n,a,Q){let p=[];for(let y=0;y<Q;y++){let groups={};for(let x=0;x<Q;x++){let f=A.modpow(a,x,n),angle=-2*Math.PI*x*y/Q;groups[f]??=[0,0];groups[f][0]+=Math.cos(angle);groups[f][1]+=Math.sin(angle);}p[y]=Object.values(groups).reduce((s,[r,i])=>s+r*r+i*i,0)/Q**2;}return p;}
+for(const [n,a,Q]of [[15,2,32],[21,2,32],[35,2,64],[33,5,32]]){let p=A.qftDistribution(n,a,Q),b=brute(n,a,Q);close(p.reduce((s,x)=>s+x,0),1);p.forEach((x,i)=>close(x,b[i],1e-8));}
+assert.deepEqual(A.recover(15,2,64,256).factors,[3,5]);assert.equal(A.recover(15,2,0,256).factors,undefined);assert.deepEqual(A.recover(15,3,0,256).factors,[3,5]);assert.ok(A.recover(15,14,128,256).reason);assert.ok(A.recover(21,4,85,256).reason);
+for(const basis of [0,1])for(const bit of [0,1])for(let i=0;i<100;i++)assert.equal(A.photon({bit,basis,bobBasis:basis},rng).bobBit,bit);
+let clean=A.round(30000,0,0,rng),attacked=A.round(30000,1,0,rng);let good=A.sift(clean,.25,rng),bad=A.sift(attacked,.5,rng);assert.equal(good.errors,0);close(good.kept.length/clean.length,.5,.015);close(bad.qber,.25,.025);
+assert.ok(good.tested.every(r=>!good.remaining.some(k=>k.i===r.i)));assert.equal(good.tested.length+good.remaining.length,good.kept.length);
+let alice=Array.from({length:256},()=>rng()<.5?0:1),bob=[...alice];bob[4]^=1;let rec=A.reconcile(alice,bob,rng);assert.equal(rec.residual,0);assert.ok(rec.leak>0);const sd=Array.from({length:300},()=>rng()<.5?0:1);assert.deepEqual(A.toeplitz(alice,32,sd),A.toeplitz(rec.bob,32,sd));assert.deepEqual(A.toeplitz([1,0,1],2,[1,0,1,1]),[0,1]);
+console.log('PASS: Grover amplitudes and oscillation; QFT probabilities vs direct state calculation; Shor successful and failed paths; BB84 same/wrong bases, 25% interception errors, sample removal, parity correction and Toeplitz hash.');
